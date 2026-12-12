@@ -23,8 +23,9 @@ The M5 dataset (Walmart daily sales, ~450 MB on Kaggle) is too large to vendor, 
 **deterministic synthetic generator with M5's exact schema** — hierarchical items, a calendar with
 SNAP flags, sell prices, weekly and yearly seasonality, promotions and intermittent zeros — so the
 whole pipeline runs offline with no download. A **real-M5 CSV loader** (`load_m5`) reads the genuine
-`sales_train_*.csv`, `calendar.csv` and `sell_prices.csv` when you point it at them. Numbers below
-are measured on the **synthetic** data and labelled as such; the real-data run is the release step.
+`sales_train_*.csv`, `calendar.csv` and `sell_prices.csv` when you point it at them with `--data`.
+Numbers below are measured on the **synthetic** data and labelled as such; the real-data run is the
+release step.
 
 ## Run it
 
@@ -36,6 +37,32 @@ uv run m5explain backtest          # baseline vs model MASE on the held-out wind
 uv run m5explain explain --item FOODS_1_001 --store CA_1   # a checked forecast note
 uv run m5explain eval --check      # CI gate: model beats baseline + explanations are faithful
 ```
+
+### Running on the real Kaggle M5 data
+
+The loader and the `--data` flag are tested, but the headline numbers above are still synthetic. To
+produce real-M5 numbers:
+
+1. On [kaggle.com/competitions/m5-forecasting-accuracy](https://www.kaggle.com/competitions/m5-forecasting-accuracy),
+   accept the competition rules (one click, free Kaggle account).
+2. Download the data — either from the website's **Data** tab, or with the Kaggle CLI once your API
+   token is in `~/.kaggle/kaggle.json`:
+   ```bash
+   kaggle competitions download -c m5-forecasting-accuracy -p data/m5
+   unzip -o data/m5/m5-forecasting-accuracy.zip -d data/m5
+   ```
+   You should end up with `data/m5/calendar.csv`, `data/m5/sell_prices.csv` and
+   `data/m5/sales_train_validation.csv` (plus `sales_train_evaluation.csv`).
+3. Point the pipeline at that directory:
+   ```bash
+   uv run m5explain backtest --data data/m5
+   uv run m5explain eval --check --data data/m5
+   uv run m5explain explain --item FOODS_1_001 --store CA_1 --data data/m5
+   ```
+
+That full dataset is ~30k series over ~1,900 days, so the backtest takes longer and uses more memory
+than the 20-series synthetic default. Paste the resulting MASE/faithfulness row to replace the
+synthetic numbers here (keep the synthetic row too, labelled, for reproducibility without the download).
 
 ## Results
 

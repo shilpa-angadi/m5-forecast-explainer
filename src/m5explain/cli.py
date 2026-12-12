@@ -11,7 +11,7 @@ from __future__ import annotations
 import typer
 
 from m5explain.baseline import seasonal_naive_forecast
-from m5explain.data import Dataset, generate_synthetic
+from m5explain.data import Dataset, generate_synthetic, load_m5
 from m5explain.eval import GateThresholds, check_gate, run_backtest
 from m5explain.explain import Explainer
 from m5explain.features import build_design
@@ -23,17 +23,27 @@ app = typer.Typer(add_completion=False, help="M5-structured demand forecasting w
 # unconditional. A change that regresses accuracy or explanation faithfulness fails CI.
 GATE = GateThresholds(max_model_mase=1.0, min_faithful_rate=0.55)
 
+_DATA_HELP = (
+    "Directory holding the real Kaggle M5 CSVs (sales_train_*.csv, calendar.csv, sell_prices.csv). "
+    "Omit to use the bundled synthetic dataset."
+)
+
+
+def _dataset(data: str | None) -> Dataset | None:
+    """Real M5 from --data if given, else None (run_backtest falls back to synthetic)."""
+    return load_m5(data) if data else None
+
 
 @app.command()
-def backtest() -> None:
+def backtest(data: str | None = typer.Option(None, help=_DATA_HELP)) -> None:
     """Score the model and the seasonal-naive baseline on the held-out window."""
-    typer.echo(run_backtest().as_row())
+    typer.echo(run_backtest(_dataset(data)).as_row())
 
 
 @app.command(name="eval")
-def run(check: bool = False) -> None:
+def run(check: bool = False, data: str | None = typer.Option(None, help=_DATA_HELP)) -> None:
     """Backtest; with --check, gate on accuracy and explanation faithfulness."""
-    report = run_backtest()
+    report = run_backtest(_dataset(data))
     typer.echo(report.as_row())
     if check:
         failures = check_gate(report, GATE)
@@ -45,9 +55,13 @@ def run(check: bool = False) -> None:
 
 
 @app.command()
-def explain(item: str | None = None, store: str | None = None) -> None:
+def explain(
+    item: str | None = None,
+    store: str | None = None,
+    data: str | None = typer.Option(None, help=_DATA_HELP),
+) -> None:
     """Forecast one series' next day and print a faithfulness-checked note."""
-    ds = generate_synthetic()
+    ds = load_m5(data) if data else generate_synthetic()
     idx = _find_series(ds, item, store)
     design = build_design(ds)
     train_end = ds.n_days - 1
