@@ -11,7 +11,7 @@ from __future__ import annotations
 import typer
 
 from m5explain.baseline import seasonal_naive_forecast
-from m5explain.data import Dataset, generate_synthetic, load_m5
+from m5explain.data import Dataset, generate_synthetic, load_m5, sample_series
 from m5explain.eval import GateThresholds, check_gate, run_backtest
 from m5explain.explain import Explainer
 from m5explain.features import build_design
@@ -27,23 +27,39 @@ _DATA_HELP = (
     "Directory holding the real Kaggle M5 CSVs (sales_train_*.csv, calendar.csv, sell_prices.csv). "
     "Omit to use the bundled synthetic dataset."
 )
+_SAMPLE_HELP = (
+    "With --data, run on a deterministic random subset of this many series (the full ~30k-series "
+    "design does not fit in memory on a laptop). 0 = all series."
+)
 
 
-def _dataset(data: str | None) -> Dataset | None:
-    """Real M5 from --data if given, else None (run_backtest falls back to synthetic)."""
-    return load_m5(data) if data else None
+def _dataset(data: str | None, sample: int = 0, seed: int = 0) -> Dataset | None:
+    """Real M5 from --data if given (optionally subsampled), else None (synthetic fallback)."""
+    if not data:
+        return None
+    ds = load_m5(data)
+    return sample_series(ds, sample, seed) if sample > 0 else ds
 
 
 @app.command()
-def backtest(data: str | None = typer.Option(None, help=_DATA_HELP)) -> None:
+def backtest(
+    data: str | None = typer.Option(None, help=_DATA_HELP),
+    sample: int = typer.Option(0, help=_SAMPLE_HELP),
+    seed: int = typer.Option(0, help="Seed for --sample."),
+) -> None:
     """Score the model and the seasonal-naive baseline on the held-out window."""
-    typer.echo(run_backtest(_dataset(data)).as_row())
+    typer.echo(run_backtest(_dataset(data, sample, seed)).as_row())
 
 
 @app.command(name="eval")
-def run(check: bool = False, data: str | None = typer.Option(None, help=_DATA_HELP)) -> None:
+def run(
+    check: bool = False,
+    data: str | None = typer.Option(None, help=_DATA_HELP),
+    sample: int = typer.Option(0, help=_SAMPLE_HELP),
+    seed: int = typer.Option(0, help="Seed for --sample."),
+) -> None:
     """Backtest; with --check, gate on accuracy and explanation faithfulness."""
-    report = run_backtest(_dataset(data))
+    report = run_backtest(_dataset(data, sample, seed))
     typer.echo(report.as_row())
     if check:
         failures = check_gate(report, GATE)

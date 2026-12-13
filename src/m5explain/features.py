@@ -46,9 +46,15 @@ def _row(dataset: Dataset, s_idx: int, t: int) -> list[float]:
     cal = dataset.calendar
     sales = s.sales
     price = s.sell_price
+    # Real M5 leaves sell_price NaN for weeks a product was not on sale. sell_price is kept NaN
+    # (the gradient-boosting model handles missing values natively); price_ratio is made finite so
+    # it never injects NaN into the linear surrogate used for explanations.
     recent_price = price[t - MIN_HISTORY : t]
-    price_ref = float(np.nanmean(recent_price)) if recent_price.size else float(price[t])
-    price_ratio = float(price[t] / price_ref) if price_ref else 1.0
+    finite = recent_price[~np.isnan(recent_price)]
+    price_ref = float(finite.mean()) if finite.size else float(price[t])
+    pt = float(price[t])
+    valid = price_ref and not np.isnan(price_ref) and not np.isnan(pt)
+    price_ratio = float(pt / price_ref) if valid else 1.0
     return [
         float(sales[t - 7]),
         float(sales[t - 28]),

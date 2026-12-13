@@ -56,9 +56,12 @@ class Explainer:
         self._model = model
         self._names = model.feature_names
         self._rel_tol = rel_tol
-        self._mean = x_train.mean(axis=0)
-        self._std = x_train.std(axis=0) + 1e-9
-        z = (x_train - self._mean) / self._std
+        # Features may be NaN (e.g. a missing sell_price in real M5). Standardise with NaN-aware
+        # statistics and treat a missing value as "at the mean" (z = 0), so the linear surrogate
+        # that explains the model never sees NaN and lstsq stays well-posed.
+        self._mean = np.nan_to_num(np.nanmean(x_train, axis=0), nan=0.0)
+        self._std = np.nan_to_num(np.nanstd(x_train, axis=0), nan=0.0) + 1e-9
+        z = np.nan_to_num((x_train - self._mean) / self._std, nan=0.0)
         preds = model.predict(x_train)
         design = np.column_stack([z, np.ones(z.shape[0])])
         coef, *_ = np.linalg.lstsq(design, preds, rcond=None)
@@ -66,7 +69,7 @@ class Explainer:
 
     def explain(self, x_row: NDArray[np.float64], last_week: float, *, top_k: int = 3) -> Explanation:
         pred = float(self._model.predict(x_row[None, :])[0])
-        z = (x_row - self._mean) / self._std
+        z = np.nan_to_num((x_row - self._mean) / self._std, nan=0.0)
         contrib = self._beta * z  # surrogate contribution per feature, in sales units
         order = np.argsort(np.abs(contrib))[::-1][:top_k]
 

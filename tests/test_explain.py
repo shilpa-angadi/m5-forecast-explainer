@@ -39,3 +39,19 @@ def test_note_withholds_the_claim_when_headline_is_unfaithful(
             assert "No driver passed" in result.note
             return
     pytest.skip("no unfaithful headline driver in this sample")
+
+
+def test_explainer_handles_nan_features() -> None:
+    # Real M5 leaves sell_price NaN for weeks a product was not on sale. Standardising with
+    # NaN-aware stats must not crash lstsq, and explanations must stay finite. (Regression:
+    # the first real-M5 run raised "SVD did not converge" from NaN in the surrogate.)
+    ds = generate_synthetic(n_items=8, n_days=160)
+    for s in ds.series[:3]:
+        s.sell_price[:40] = np.nan  # a product introduced partway through, as in real M5
+    d = build_design(ds)
+    assert np.isnan(d.x).any()  # NaN really is present in the design (via sell_price)
+    model = ForecastModel(d.feature_names).fit(d.x, d.y)
+    explainer = Explainer(model, d.x)
+    assert np.isfinite(explainer._beta).all()
+    result = explainer.explain(d.x[0], float(d.y[0]))
+    assert all(np.isfinite(dr.contribution) and np.isfinite(dr.true_effect) for dr in result.drivers)

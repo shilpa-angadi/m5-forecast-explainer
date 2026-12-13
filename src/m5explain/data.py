@@ -157,3 +157,14 @@ def load_m5(directory: str | Path) -> Dataset:
     n = len(sales_cols)
     cal = Calendar(dow=dow[:n], month=month[:n], snap=snap[:n])
     return Dataset(calendar=cal, series=series)
+
+
+def sample_series(dataset: Dataset, n: int, seed: int = 0) -> Dataset:
+    """A deterministic random subset of ``n`` series (same calendar). For tractable runs on the full
+    real M5, whose ~30k-series design does not fit in memory on a laptop. ``n`` >= the series count
+    returns the dataset unchanged."""
+    if n >= len(dataset.series):
+        return dataset
+    rng = np.random.default_rng(seed)
+    idx = sorted(rng.choice(len(dataset.series), size=n, replace=False).tolist())
+    return Dataset(calendar=dataset.calendar, series=[dataset.series[i] for i in idx])

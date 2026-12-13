@@ -19,3 +19,6 @@ local/
 
 # OS / editor
 .DS_Store
+
+# Local real-M5 CSVs (downloaded, ~450 MB) — never commit
+/data/

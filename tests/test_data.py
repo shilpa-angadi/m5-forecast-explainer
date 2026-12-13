@@ -44,3 +44,17 @@ def test_load_m5_reads_the_real_schema(tmp_path: Path) -> None:
     assert ds.series[0].item_id == "FOODS_1_001"
     assert ds.series[0].sell_price[0] == 2.50
     assert list(ds.calendar.snap) == [0, 1, 0]
+
+
+def test_sample_series_is_deterministic_subset() -> None:
+    from m5explain.data import sample_series
+
+    ds = generate_synthetic(n_items=20, n_days=100)
+    a = sample_series(ds, 5, seed=0)
+    b = sample_series(ds, 5, seed=0)
+    assert len(a.series) == 5
+    assert [s.item_id for s in a.series] == [s.item_id for s in b.series]  # deterministic
+    c = sample_series(ds, 5, seed=1)
+    assert [s.item_id for s in a.series] != [s.item_id for s in c.series]  # seed changes the draw
+    assert a.calendar is ds.calendar  # same calendar
+    assert sample_series(ds, 999, seed=0) is ds  # n >= count -> unchanged

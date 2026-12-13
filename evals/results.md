@@ -60,3 +60,26 @@ quiet rather than from the surrogate being good. A per-forecast method that read
 closely (a local surrogate fitted per row, or tree SHAP) would raise the faithful rate; it is the
 documented next step. The point this repo makes is that the faithfulness number is **measured and
 enforced**, so a note never over-claims.
+
+## Real Kaggle M5 run (2026-12-13)
+
+Scored on deterministic random series samples (the full ~30,490-series design does not fit in memory on
+a laptop; `--data data/m5 --sample N`). Real sales, calendar and sell-prices.
+
+| dataset | baseline MASE | model MASE | faithfulness | test points |
+| --- | --- | --- | --- | --- |
+| real M5, 1000-series sample (seed 0) | 1.202 | 0.987 | 0.923 | 28,000 |
+| real M5, 300-series sample (seed 0) | 1.337 | 1.046 | 0.883 | 8,400 |
+| synthetic default | 1.293 | 0.838 | 0.620 | 560 |
+
+Honest reading: on real M5 the model beats the seasonal-naive *forecast* on both samples but its absolute
+MASE is ~1.0 (slightly above on the 300-sample) — a single-feature gradient-boosting model on lagged
+sales is a baseline, not a competitive M5 entry. Synthetic was easier (0.838). Faithfulness is higher on
+real data (0.88-0.92) than synthetic (0.62). The samples are subsets, so treat them as indicative (Rule:
+quantify uncertainty) rather than a full-dataset score.
+
+Running the real data also surfaced a real bug: M5 leaves sell_price NaN for weeks a product was not on
+sale, which the synthetic generator never produced. The first real run crashed in the explanation
+surrogate (lstsq "SVD did not converge"). Fixed: sell_price stays NaN (the gradient-boosting model splits
+on it natively), price_ratio is kept finite, and the surrogate standardises with NaN-aware statistics
+(missing -> at the mean). Regression test added.

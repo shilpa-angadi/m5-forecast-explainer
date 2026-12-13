@@ -24,8 +24,8 @@ The M5 dataset (Walmart daily sales, ~450 MB on Kaggle) is too large to vendor, 
 SNAP flags, sell prices, weekly and yearly seasonality, promotions and intermittent zeros — so the
 whole pipeline runs offline with no download. A **real-M5 CSV loader** (`load_m5`) reads the genuine
 `sales_train_*.csv`, `calendar.csv` and `sell_prices.csv` when you point it at them with `--data`.
-Numbers below are measured on the **synthetic** data and labelled as such; the real-data run is the
-release step.
+The Results section below reports **both** a real Kaggle M5 run (series samples) and the synthetic
+default, each labelled; the synthetic generator keeps the whole pipeline reproducible with no download.
 
 ## Run it
 
@@ -60,25 +60,35 @@ produce real-M5 numbers:
    uv run m5explain explain --item FOODS_1_001 --store CA_1 --data data/m5
    ```
 
-That full dataset is ~30k series over ~1,900 days, so the backtest takes longer and uses more memory
-than the 20-series synthetic default. Paste the resulting MASE/faithfulness row to replace the
-synthetic numbers here (keep the synthetic row too, labelled, for reproducibility without the download).
+The full dataset is ~30k series over ~1,900 days. The design matrix is built in a Python loop, so the
+full set does not fit in memory on a laptop — use `--sample N` to score a deterministic random subset
+of `N` series (real sales, calendar and prices; just fewer series). The numbers below come from such a
+run.
 
 ## Results
 
 <!-- results:start -->
-Held-out backtest on the **synthetic** dataset (20 series, last 28 days held out, 560 forecasts):
+**Real Kaggle M5** (held-out last 28 days), scored on random series samples because the full ~30k-series
+design does not fit in memory here (`--data data/m5 --sample N`):
 
-| forecaster | MASE (test) | MAE (test) |
-| --- | --- | --- |
-| seasonal-naive (lag-7) | 1.293 | 15.26 |
-| gradient boosting | **0.838** | **9.89** |
+| dataset | baseline MASE | model MASE | faithfulness | test points |
+| --- | --- | --- | --- | --- |
+| real M5, 1000-series sample | 1.202 | **0.987** | 0.923 | 28,000 |
+| real M5, 300-series sample | 1.337 | 1.046 | 0.883 | 8,400 |
+| synthetic default (no download) | 1.293 | **0.838** | 0.620 | 560 |
 
-MASE < 1.0 means beating seasonal-naive; the model cuts MAE 35% over the baseline. **Explanation
-faithfulness: 0.620** — the cheap surrogate's headline driver survives the model's own counterfactual
-62% of the time, and the other 38% are *withheld* (the note says "no driver passed the check") so a
-user never sees an unsupported claim. Numbers are SYNTHETIC; full write-up, a worked example, and the
-cross-check method are in [`evals/results.md`](evals/results.md).
+Reading this honestly: on **real** M5 the model's edge over the seasonal-naive baseline is **thin** — it
+beats the baseline *forecast* on both samples (0.987 < 1.202; 1.046 < 1.337), but its absolute MASE sits
+right around 1.0, and on the smaller sample it is slightly *above* 1.0 (worse than the naive one-step
+reference MASE is scaled by). The **synthetic** data was easier than reality (model MASE 0.838). A
+single-feature gradient-boosting model on lagged sales is a baseline, not a competitive M5 entry — that
+is the honest takeaway. **Explanation faithfulness is higher on real data (0.88–0.92)** than synthetic
+(0.62): the surrogate's headline driver (usually a sales lag) survives the model's own counterfactual
+more often, and whenever it does not, the note withholds the claim. Full method and a worked example are
+in [`evals/results.md`](evals/results.md).
+
+The CI gate (`eval --check`, no `--data`) runs on the **synthetic** default so it is reproducible
+without the ~450 MB download; it is not re-tuned to the real-data numbers.
 <!-- results:end -->
 
 ## License
